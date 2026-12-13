@@ -1,0 +1,6 @@
+data/
+__pycache__/
+.ipynb_checkpoints/
+# bobot mentah, aplikasi hanya butuh app_model.pt
+models/densenet121.pt
+models/resnet50.pt

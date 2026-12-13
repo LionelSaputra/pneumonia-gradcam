@@ -1,0 +1,99 @@
+[
+ {
+  "judul": "1. Pneumonia, satu sisi",
+  "file": "contoh_1.png",
+  "boxes": [
+   [
+    549.88341,
+    257.14798,
+    329.47084,
+    477.56053
+   ]
+  ],
+  "kelas": "Lung Opacity",
+  "nih_file": "00007034_057.png"
+ },
+ {
+  "judul": "2. Pneumonia, dua sisi",
+  "file": "contoh_2.png",
+  "boxes": [
+   [
+    161.27514,
+    319.63567,
+    216.65276,
+    397.3586
+   ],
+   [
+    639.27135,
+    351.69639,
+    214.70967,
+    547.94689
+   ]
+  ],
+  "kelas": "Lung Opacity",
+  "nih_file": "00019150_009.png"
+ },
+ {
+  "judul": "3. Pneumonia, opasitas kecil",
+  "file": "contoh_3.png",
+  "boxes": [
+   [
+    611,
+    527,
+    228,
+    153
+   ]
+  ],
+  "kelas": "Lung Opacity",
+  "nih_file": "00009562_001.png"
+ },
+ {
+  "judul": "4. Pneumonia, heatmap meleset",
+  "file": "contoh_4.png",
+  "boxes": [
+   [
+    129.55718,
+    758.24169,
+    214.26763,
+    147.82804
+   ]
+  ],
+  "kelas": "Lung Opacity",
+  "nih_file": "00009551_005.png"
+ },
+ {
+  "judul": "5. Pneumonia, terlewat model",
+  "file": "contoh_5.png",
+  "boxes": [
+   [
+    660.41233,
+    427.64405,
+    160.59207,
+    175.9295
+   ]
+  ],
+  "kelas": "Lung Opacity",
+  "nih_file": "00004006_028.png"
+ },
+ {
+  "judul": "6. Bukan pneumonia, alarm palsu",
+  "file": "contoh_6.png",
+  "boxes": [],
+  "kelas": "No Lung Opacity / Not Normal",
+  "nih_file": "00007332_002.png"
+ },
+ {
+  "judul": "7. Ada kelainan lain, bukan pneumonia",
+  "file": "contoh_7.png",
+  "boxes": [],
+  "kelas": "No Lung Opacity / Not Normal",
+  "nih_file": "00008888_051.png"
+ },
+ {
+  "judul": "8. Paru normal",
+  "file": "contoh_8.png",
+  "boxes": [],
+  "kelas": "Normal",
+  "nih_file": "00019753_002.png"
+ }
+]
