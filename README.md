@@ -1,9 +1,5 @@
 # Klasifikasi Pneumonia dari X-Ray Dada + Evaluasi Grad-CAM
 
-Proyek akhir COMP6826001 Deep Learning. DenseNet121 dan ResNet50 mendeteksi opasitas yang mencurigakan pneumonia,
-lalu heatmap Grad-CAM-nya dinilai terhadap kotak yang digambar radiolog.
-
-> Untuk pembelajaran saja, bukan alat diagnosis.
 
 ## Menjalankan aplikasi
 
