@@ -46,10 +46,11 @@ class PneumoniaNet(nn.Module):
         return self.classify(self.features(x))
 
 
-def gradcam(model, x, size=SIZE):
-    """Grad-CAM (Selvaraju dkk., 2017) pada peta konvolusi terakhir: heatmap 0-1 seukuran x.
+def gradcam(model, x, size=SIZE, plus=False):
+    """Grad-CAM (Selvaraju dkk., 2017) atau Grad-CAM++ (Chattopadhay dkk., 2018) pada peta konvolusi terakhir.
 
-    Citra boleh diperbesar dulu ke `size` agar peta fitur, dan karena itu heatmap, lebih rapat.
+    Hasilnya heatmap 0-1 seukuran x. Citra boleh diperbesar dulu ke `size` agar peta fitur, dan karena itu
+    heatmap, lebih rapat.
     """
     model.eval()
     big = F.interpolate(x, size=(size, size), mode="bicubic", align_corners=False).clamp(0, 1)
@@ -58,7 +59,13 @@ def gradcam(model, x, size=SIZE):
     fmap.requires_grad_()
     with torch.enable_grad():
         grad = torch.autograd.grad(model.classify(fmap).sum(), fmap)[0]
-    cam = F.relu((grad.mean((2, 3), keepdim=True) * fmap).sum(1, keepdim=True)).detach()
+    if plus:  # bobot tiap posisi: alpha = g^2 / (2 g^2 + sum(A) g^3), hanya gradien positif yang dihitung
+        g2 = grad ** 2
+        denom = 2 * g2 + fmap.detach().sum((2, 3), keepdim=True) * grad ** 3
+        weight = (g2 / torch.where(denom != 0, denom, torch.ones_like(denom)) * F.relu(grad)).sum((2, 3), keepdim=True)
+    else:  # bobot kanal = rata-rata gradien
+        weight = grad.mean((2, 3), keepdim=True)
+    cam = F.relu((weight * fmap).sum(1, keepdim=True)).detach()
     cam = F.interpolate(cam, size=x.shape[-2:], mode="bilinear", align_corners=False)
     return (cam / cam.amax((2, 3), keepdim=True).clamp_min(1e-8)).squeeze(1)
 

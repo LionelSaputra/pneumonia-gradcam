@@ -1,4 +1,4 @@
-"""Aplikasi Streamlit: unggah X-ray dada, lihat skor pneumonia, Grad-CAM, dan kotak radiolog untuk citra contoh.
+"""Aplikasi Streamlit: unggah X-ray dada, lihat skor pneumonia, heatmap Grad-CAM / Grad-CAM++, dan kotak radiolog.
 
     streamlit run app.py
 """
@@ -16,13 +16,45 @@ from evaluate import box_mask, iou
 from model import SIZE, gradcam, load_model
 
 ROOT = Path(__file__).parent
-LIME = (57, 255, 20)
+BOX = (64, 255, 120)
+AMBER, GREEN = "#B7701A", "#2F7D5B"
 desimal = lambda v, n=2: f"{v:.{n}f}".replace(".", ",")
+persen = lambda v: f"{100 * v:.0f}%"
+
+CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+body, p, li, label, input, textarea, h1, h2, h3, h4, [data-testid="stMarkdownContainer"], [data-testid="stMetricValue"],
+[data-testid="stWidgetLabel"], [data-baseweb="tab"], [data-baseweb="select"] div { font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif; }
+.block-container { max-width: 1180px; padding-top: 2.2rem; }
+h1 { font-weight: 600; letter-spacing: -0.01em; font-size: 2rem !important; }
+.subjudul { color: #5B6B78; margin: -0.6rem 0 1.6rem; max-width: 68ch; }
+.vonis { display: flex; gap: 2.5rem; align-items: flex-end; flex-wrap: wrap; margin: 0.4rem 0 1.4rem; }
+.vonis .status { font-size: 1.75rem; font-weight: 600; line-height: 1.15; }
+.vonis .catatan { color: #5B6B78; margin-top: 0.35rem; max-width: 46ch; }
+.skala { flex: 1; min-width: 280px; }
+.skala .angka { display: flex; justify-content: space-between; color: #5B6B78; font-size: 0.85rem; }
+.skala .angka b { color: #1D2B36; font-size: 1.05rem; }
+.jalur { position: relative; height: 12px; background: #DCE3E8; border-radius: 6px; margin: 0.45rem 0 1.6rem; }
+.jalur .isi { height: 12px; border-radius: 6px; }
+.jalur .tanda { position: absolute; top: -6px; width: 2px; height: 24px; background: #1D2B36; }
+.jalur .label { position: absolute; top: 20px; transform: translateX(-50%); font-size: 0.8rem; color: #1D2B36; white-space: nowrap; }
+.st-key-lightbox { background: #10171D; border-radius: 10px; padding: 1.1rem 1.1rem 0.6rem; }
+.st-key-lightbox [data-testid="stImageCaption"], .st-key-lightbox p { color: #B8C4CC !important; }
+.cocok { border-top: 1px solid #DCE3E8; padding-top: 0.9rem; margin-top: 1rem; color: #1D2B36; }
+</style>
+"""
 
 
 @st.cache_resource
 def get_model():
     return load_model(ROOT / "models/app_model.pt")
+
+
+@st.cache_data
+def get_summary():
+    m = json.loads((ROOT / "results/metrics.json").read_text(encoding="utf-8"))
+    return m, next(r for r in m["runs"] if r["arch"] == m["utama"])
 
 
 def read_image(file, name):
@@ -39,6 +71,16 @@ def read_image(file, name):
     return Image.fromarray(((px - lo) / max(hi - lo, 1) * 255).astype(np.uint8))
 
 
+@st.cache_data(max_entries=16, show_spinner="Menganalisis citra...")
+def analyse(pixels, plus):
+    """Skor model dari citra 320 px dan heatmap dari citra yang diperbesar ke ukuran pilihan validasi."""
+    model, ckpt = get_model()
+    x = torch.from_numpy(pixels.astype(np.float32) / 255)[None, None]
+    with torch.no_grad():
+        prob = model(x).sigmoid().item()
+    return prob, gradcam(model, x, ckpt["cam_size"], plus)[0].numpy()
+
+
 def overlay(img, cam, alpha):
     cam = np.asarray(Image.fromarray(cam).resize(img.size, Image.Resampling.BILINEAR))
     heat, weight = matplotlib.colormaps["jet"](cam)[..., :3], alpha * cam[..., None]
@@ -49,67 +91,112 @@ def overlay(img, cam, alpha):
 def draw_boxes(img, boxes):
     img, k = img.convert("RGB"), img.width / 1024
     for x, y, w, h in boxes:
-        ImageDraw.Draw(img).rectangle([x * k, y * k, (x + w) * k, (y + h) * k], outline=LIME, width=max(3, img.width // 200))
+        ImageDraw.Draw(img).rectangle([x * k, y * k, (x + w) * k, (y + h) * k], outline=BOX, width=max(3, img.width // 200))
     return img
 
 
-st.set_page_config(page_title="Deteksi Pneumonia + Grad-CAM", page_icon="🫁", layout="wide")
-st.title("Deteksi Pneumonia dari X-Ray Dada")
-st.caption("Proyek akhir COMP6826001 Deep Learning. Alat bantu belajar, **bukan** alat diagnosis medis.")
+def verdict(prob, threshold):
+    positive = prob >= threshold
+    color = AMBER if positive else GREEN
+    status = "Curiga pneumonia" if positive else "Di bawah ambang"
+    note = ("Perlu dibaca dokter atau radiolog. Banyak citra yang ditandai ternyata kelainan lain."
+            if positive else "Skor lebih rendah dari ambang. Hasil ini tidak menjamin paru bebas pneumonia.")
+    st.html(f"""
+    <div class="vonis">
+      <div><div class="status" style="color:{color}">{status}</div><div class="catatan">{note}</div></div>
+      <div class="skala">
+        <div class="angka"><span>Skor model <b>{desimal(prob)}</b></span><span>0 sampai 1</span></div>
+        <div class="jalur" role="img" aria-label="Skor {desimal(prob)}, ambang {desimal(threshold)}">
+          <div class="isi" style="width:{prob:.1%}; background:{color}"></div>
+          <div class="tanda" style="left:{threshold:.1%}"></div>
+          <div class="label" style="left:{threshold:.1%}">ambang {desimal(threshold)}</div>
+        </div>
+      </div>
+    </div>""")
 
+
+st.set_page_config(page_title="Deteksi Pneumonia dari X-Ray Dada", page_icon="🫁", layout="wide")
+st.html(CSS)
+metrics, main_run = get_summary()
 samples = json.loads((ROOT / "samples/samples.json").read_text(encoding="utf-8"))
+
 with st.sidebar:
-    st.header("Masukan")
-    source = st.radio("Sumber citra", ["Contoh dari data uji", "Unggah sendiri"])
+    st.subheader("Citra")
+    source = st.radio("Sumber", ["Contoh dari data uji", "Unggah sendiri"], label_visibility="collapsed")
     if source == "Unggah sendiri":
-        file = st.file_uploader("X-ray dada tampak depan (PNG, JPG, atau DICOM)", ["png", "jpg", "jpeg", "dcm"])
+        file = st.file_uploader("X-ray dada tampak depan", ["png", "jpg", "jpeg", "dcm"], help="PNG, JPG, atau DICOM. Berkas tidak disimpan.")
         name, boxes = (file.name if file else None), None
     else:
-        s = st.selectbox("Pilih contoh", samples, format_func=lambda s: s["judul"])
+        s = st.selectbox("Contoh", samples, format_func=lambda s: s["judul"])
         file, name, boxes = ROOT / "samples" / s["file"], s["file"], s["boxes"]
-    st.header("Pengaturan")
-    mode = st.radio("Ambang keputusan", ["Skrining (recall ±90%)", "Standar (0,5)"],
-                    help="Mode skrining lebih jarang melewatkan pneumonia, tetapi lebih sering memberi alarm palsu.")
-    alpha = st.slider("Kepekatan heatmap", 0.1, 0.9, 0.5)
+    st.subheader("Pengaturan")
+    mode = st.radio("Ambang keputusan", ["Skrining", "Standar (0,5)"],
+                    help="Skrining memakai ambang yang menemukan ±90% kasus pada data validasi. Kasus terlewat lebih sedikit, alarm palsu lebih banyak.")
+    method = st.segmented_control("Metode heatmap", ["Grad-CAM", "Grad-CAM++"], default="Grad-CAM", required=True)
+    alpha = st.select_slider("Kepekatan heatmap", [round(0.1 * i, 1) for i in range(1, 10)], 0.5, format_func=lambda v: desimal(v, 1))
+    st.caption("Alat bantu belajar, bukan alat diagnosis.")
+
+st.title("Deteksi Pneumonia dari X‑Ray Dada")
+st.html('<p class="subjudul">Model DenseNet121 memberi skor kecurigaan pneumonia, lalu heatmap menunjukkan bagian gambar '
+        'yang paling memengaruhi skor itu. Untuk citra contoh, kotak hijau adalah area yang ditandai radiolog.</p>')
 
 if file is None:
-    st.info("Unggah citra X-ray dada di panel kiri untuk memulai.")
+    st.info("Unggah X-ray dada tampak depan (PNG, JPG, atau DICOM) di panel kiri, atau kembali ke citra contoh.")
     st.stop()
 try:
     img = read_image(file, name)
 except (UnidentifiedImageError, pydicom.errors.InvalidDicomError, AttributeError, ValueError, OSError) as e:
-    st.error(f"Berkas tidak dapat dibaca sebagai citra X-ray: {e}")
+    st.error(f"Berkas tidak dapat dibaca sebagai citra X-ray ({e}). Simpan ulang sebagai PNG atau JPG, lalu unggah lagi.")
     st.stop()
 if min(img.size) < 200:
-    st.error("Resolusi citra terlalu kecil (minimal 200 × 200 piksel).")
+    st.error("Resolusi citra terlalu kecil. Unggah citra minimal 200 × 200 piksel.")
     st.stop()
 
-model, ckpt = get_model()
-x = torch.from_numpy(np.asarray(img.resize((SIZE, SIZE), Image.Resampling.LANCZOS), np.float32) / 255)[None, None]
-with torch.no_grad():
-    prob = model(x).sigmoid().item()
-cam = gradcam(model, x, ckpt["cam_size"])[0].numpy()
-threshold = ckpt["threshold"] if mode.startswith("Skrining") else 0.5
+_, ckpt = get_model()
+plus = method == "Grad-CAM++"
+prob, cam = analyse(np.asarray(img.resize((SIZE, SIZE), Image.Resampling.LANCZOS)), plus)
+threshold = ckpt["threshold"] if mode == "Skrining" else 0.5
+verdict(prob, threshold)
 
-a, b, c = st.columns([1, 1, 2])
-a.metric("Skor model", desimal(prob), help="Skor 0–1 untuk membandingkan risiko, bukan probabilitas klinis.")
-b.metric("Ambang", desimal(threshold))
-c.metric("Hasil", "Curiga pneumonia" if prob >= threshold else "Tidak terdeteksi")
-if prob >= threshold:
-    st.warning("Model menandai citra ini **curiga pneumonia**. Perlu dibaca oleh dokter atau radiolog.", icon="⚠️")
-else:
-    st.success("Skor di bawah ambang. Hasil ini **tidak** menyingkirkan pneumonia.", icon="✅")
-
-left, right = st.columns(2)
-left.image(draw_boxes(img, boxes or []), width="stretch",
-           caption="Citra asli" + (" dengan kotak radiolog (hijau)" if boxes else ""))
-right.image(draw_boxes(overlay(img, cam, alpha), boxes or []), width="stretch",
-            caption="Grad-CAM: makin merah, makin besar pengaruhnya pada skor")
+with st.container(key="lightbox"):
+    left, right = st.columns(2, gap="medium")
+    left.image(draw_boxes(img, boxes or []), width="stretch", caption="X-ray asli" + (" dan kotak radiolog" if boxes else ""))
+    right.image(draw_boxes(overlay(img, cam, alpha), boxes or []), width="stretch",
+                caption=f"{method}: makin merah, makin besar pengaruhnya pada skor")
 
 if boxes:
-    mask = box_mask(boxes)
+    mask, tau = box_mask(boxes), ckpt["tau_pp" if plus else "tau"]
     hit = mask[np.unravel_index(cam.argmax(), cam.shape)]
-    st.markdown(f"**Kecocokan dengan radiolog:** titik terpanas berada di **{'dalam' if hit else 'luar'}** kotak, "
-                f"IoU area panas (≥ {desimal(ckpt['tau'], 1)}) dengan kotak = **{desimal(iou(cam >= ckpt['tau'], mask))}**.")
+    st.html(f'<div class="cocok"><b>Dibandingkan dengan radiolog:</b> titik terpanas heatmap berada di '
+            f'<b>{"dalam" if hit else "luar"}</b> kotak. IoU area panas (nilai ≥ {desimal(tau, 1)}) dengan kotak: '
+            f'<b>{desimal(iou(cam >= tau, mask))}</b>.</div>')
 elif boxes == []:
-    st.markdown("Radiolog **tidak** menandai opasitas pada citra ini.")
+    st.html('<div class="cocok">Radiolog <b>tidak</b> menandai area pneumonia pada citra ini.</div>')
+
+st.write("")
+how, perf, limits = st.tabs(["Cara kerja", "Kinerja model", "Batasan"])
+with how:
+    st.markdown(f"""
+1. Berkas dibaca sebagai citra abu-abu. DICOM dengan warna terbalik (MONOCHROME1) dibalik dulu.
+2. Citra diubah menjadi {SIZE}×{SIZE} piksel dan dinormalisasi seperti saat pelatihan.
+3. DenseNet121 menghasilkan skor 0 sampai 1. Skor ini untuk mengurutkan risiko, bukan peluang sakit.
+4. Skor dibandingkan dengan ambang. Ambang skrining ({desimal(main_run['at_recall']['threshold'])}) dipilih pada data validasi.
+5. Heatmap dihitung dari lapisan konvolusi terakhir, dengan citra diperbesar ke {ckpt['cam_size']} piksel agar lebih halus.
+""")
+with perf:
+    ci, c = metrics["ci"], main_run["at_recall"]
+    rng = lambda k, f=desimal: f"{f(ci[k][0])}–{f(ci[k][1])}"
+    a, b, d = st.columns(3)
+    a.metric("AUROC", desimal(main_run["auroc"], 3), help=f"Interval kepercayaan 95%: {rng('auroc', lambda v: desimal(v, 3))}")
+    b.metric("Recall (skrining)", persen(c["recall"]), help=f"Interval kepercayaan 95%: {rng('recall', persen)}")
+    d.metric("Heatmap tepat di kotak", f"{persen(main_run['hit'])} / {persen(main_run['plus']['hit'])}",
+             help="Grad-CAM / Grad-CAM++, pada X-ray uji positif. Tebakan posisi rata-rata: " + persen(metrics["prior"]["hit"]))
+    n_test = sum(int(v) for v in metrics["data"]["test"].values())
+    st.caption(f"Dihitung pada {n_test:,} X-ray uji dari pasien yang tidak dipakai saat pelatihan.".replace(",", "."))
+with limits:
+    st.markdown("""
+- Model dilatih dengan data dari satu rumah sakit di Amerika Serikat. Hasil di rumah sakit lain bisa lebih buruk.
+- Kelainan paru selain pneumonia sering ikut ditandai, karena sama-sama tampak putih pada X-ray.
+- Heatmap menunjukkan area yang memengaruhi skor, bukan batas pasti kelainan. Pada kelainan kecil, heatmap sering meleset.
+- Aplikasi tidak memeriksa apakah gambar benar-benar X-ray dada.
+""")

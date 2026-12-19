@@ -43,9 +43,9 @@ def show(ax, img, boxes="[]", cam=None, title=""):
 
 
 def pipeline():
-    steps = [("Data RSNA", "29.684 citra\n11.390 kotak"), ("Bagi data", "per pasien\n70 / 10 / 20%"),
-             ("Praproses", "320×320 px\n+ augmentasi"), ("Latih CNN", "DenseNet121\nResNet50"),
-             ("Pilih ambang", "recall ≥ 90%\ndi validasi"), ("Evaluasi", "klasifikasi +\nGrad-CAM"), ("Aplikasi", "Streamlit\n+ heatmap")]
+    steps = [("Dataset", "29.684 X-ray\n12.233 pasien"), ("Praproses", "320×320 px\nnormalisasi"), ("Bagi data", "per pasien\n70 / 10 / 20%"),
+             ("Pelatihan", "DenseNet121\nResNet50"), ("Validasi", "pilih model,\nambang, CAM"), ("Uji", "klasifikasi +\nheatmap"),
+             ("Inference", "aplikasi\nStreamlit")]
     fig, ax = plt.subplots(figsize=(7.2, 1.25))
     for i, (head, body) in enumerate(steps):
         ax.add_patch(FancyBboxPatch((i * 1.2, 0), 1, 1, boxstyle="round,pad=0,rounding_size=0.08", fc="#cce3fd" if i in (3, 5) else "#f3f6fa", ec=GRAY, lw=0.8))
@@ -100,26 +100,31 @@ def curves(m, t):
 
 
 def localization(m):
-    names = [LABEL[r["arch"]] for r in m["runs"]] + ["Posisi rata-rata\n(tanpa melihat citra)"]
-    colors = [COLOR[r["arch"]] for r in m["runs"]] + [GRAY]
-    fig, axes = plt.subplots(1, 2, figsize=(7.2, 1.9))
-    for ax, key, title in zip(axes, ("hit", "iou"), ("Pointing game: puncak heatmap di dalam kotak", "IoU heatmap dengan kotak")):
-        v = [r[key] for r in m["runs"]] + [m["prior"][key]]
-        ax.barh(names, v, height=0.5, color=colors)
+    b = next(r for r in m["runs"] if r["arch"] == m["utama"])
+    o = next(r for r in m["runs"] if r["arch"] != m["utama"])
+    rows = [(f"Grad-CAM, {LABEL[b['arch']]}", b, COLOR[b["arch"]]), (f"Grad-CAM++, {LABEL[b['arch']]}", b["plus"], "#8ab8ee"),
+            (f"Grad-CAM, {LABEL[o['arch']]}", o, COLOR[o["arch"]]), ("Posisi rata-rata", m["prior"], GRAY), ("Heatmap rata", m["rata"], "#e3e3e3")]
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.1), sharey=True)
+    for ax, key, title, top in zip(axes, ("hit", "energi", "iou"), ("Pointing game", "Energy ratio", "IoU"), (1, 0.6, 0.6)):
+        v = [r[key] for _, r, _ in rows]
+        ax.barh([n for n, _, _ in rows], v, height=0.55, color=[c for _, _, c in rows])
         for i, x in enumerate(v):
-            ax.text(x - 0.012, i, (f"{x:.0%}" if key == "hit" else f"{x:.2f}").replace(".", ","), va="center", ha="right",
-                    fontweight="bold", color=INK if i == len(v) - 1 else "white")
-        ax.invert_yaxis()
+            dark = i >= 3
+            label = (f"{x:.0%}" if key == "hit" else f"{x:.2f}").replace(".", ",")
+            ax.text(x + 0.012 * top if dark else x - 0.012 * top, i, label, va="center", ha="left" if dark else "right",
+                    fontweight="bold", fontsize=7.5, color=INK if dark else "white")
         ax.set_title(title, fontsize=9)
         ax.grid(axis="y", visible=False)
-        ax.set_xlim(0, 1 if key == "hit" else 0.85)
+        ax.set_xlim(0, top)
         ax.tick_params(axis="y", length=0)
+    axes[0].invert_yaxis()
     axes[0].xaxis.set_major_formatter(lambda x, _: f"{x:.0%}")
+    for ax in axes[1:]:
+        ax.xaxis.set_major_formatter(lambda x, _: f"{x:.1f}".replace(".", ","))
     h = m["radiolog"]["iou"]
-    axes[1].axvline(h, color=MUTED, lw=1.5, ls=(0, (6, 4)))
-    axes[1].text(h + 0.012, 0.5, f"antar-radiolog {h:.2f}".replace(".", ","), fontsize=7.5, color=MUTED, va="center")
-    axes[1].set_yticklabels([])
-    fig.tight_layout()
+    axes[2].axvline(h, color=MUTED, lw=1.2, ls=(0, (5, 3)))
+    axes[2].text(h + 0.01, 4.35, f"antar-radiolog {h:.2f}".replace(".", ","), fontsize=7, color=MUTED, va="center")
+    fig.tight_layout(w_pad=0.6)
     save(fig, "lokalisasi")
 
 
@@ -132,12 +137,13 @@ def examples(m, t):
     near = lambda d, col, q: d.index[(d[col] - d[col].quantile(q)).abs().argmin()]
     picks = [("Terdeteksi, lokasi tepat", near(tp[tp.hit == 1], "iou", 0.75)), ("Terdeteksi, lokasi meleset", near(tp[tp.hit == 0], "prob", 0.75)),
              ("Terlewat (false negative)", near(fn, "prob", 0.5)), ("Alarm palsu (false positive)", near(fp, "prob", 0.75))]
-    fig, ax = plt.subplots(2, 4, figsize=(7.2, 3.9))
+    fig, ax = plt.subplots(3, 4, figsize=(7.2, 5.75))
     for j, (title, i) in enumerate(picks):
         img = np.array(images[i])
-        cam = gradcam(model, torch.from_numpy(img)[None, None].float() / 255, ckpt["cam_size"])
+        x = torch.from_numpy(img)[None, None].float() / 255
         show(ax[0, j], img, t.boxes[i], title=title)
-        show(ax[1, j], img, t.boxes[i], cam[0].numpy(), f"skor {t.prob[i]:.2f}".replace(".", ","))
+        show(ax[1, j], img, t.boxes[i], gradcam(model, x, ckpt["cam_size"])[0].numpy(), f"Grad-CAM, skor {t.prob[i]:.2f}".replace(".", ","))
+        show(ax[2, j], img, t.boxes[i], gradcam(model, x, ckpt["cam_size"], True)[0].numpy(), "Grad-CAM++")
     fig.tight_layout(pad=0.4, h_pad=1.4)
     save(fig, "contoh_gradcam")
 

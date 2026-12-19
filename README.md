@@ -1,4 +1,4 @@
-# Klasifikasi Pneumonia dari X-Ray Dada + Evaluasi Grad-CAM
+# Klasifikasi Pneumonia dari X-Ray Dada + Evaluasi Grad-CAM dan Grad-CAM++
 
 
 ## Menjalankan aplikasi
@@ -20,7 +20,7 @@ Agar pembagian datanya persis sama dengan laporan, unggah juga `split.csv.gz` ke
 **Di komputer sendiri** (butuh GPU dan ±10 GB ruang kosong):
 
 ```powershell
-python prepare_data.py          # unduh data resmi RSNA (±4 GB), bagi per pasien
+python prepare_data.py          # unduh rilis lengkap RSNA (±4 GB), bagi per pasien
 python train.py densenet121
 python train.py resnet50
 python evaluate.py              # results/metrics.json, results/test_predictions.csv, models/app_model.pt
@@ -32,12 +32,12 @@ python test_project.py          # uji cepat fungsi penting
 
 | Berkas | Isi |
 |---|---|
-| `model.py` | Arsitektur dan Grad-CAM |
+| `model.py` | Arsitektur, Grad-CAM, dan Grad-CAM++ |
 | `prepare_data.py` | Unduh, konversi DICOM, pembagian data per pasien |
 | `train.py` | Pelatihan dengan loss berbobot dan early stopping |
-| `evaluate.py` | Recall, AUROC, pointing game, IoU, pembanding |
+| `evaluate.py` | Recall, AUROC, pointing game, energy ratio, IoU, baseline, uji statistik, interval kepercayaan 95% |
 | `figures.py` | Gambar untuk laporan |
-| `app.py` | Aplikasi Streamlit |
+| `app.py`, `.streamlit/` | Aplikasi Streamlit dan temanya |
 | `split.csv.gz` | Pembagian latih/validasi/uji yang dipakai di laporan |
 | `models/` | `app_model.pt`, model utama untuk aplikasi. `train.py` juga menyimpan bobot kedua model di sini (tidak disertakan di zip karena besar) |
 | `results/` | Angka (`metrics.json`), prediksi data uji, riwayat pelatihan, gambar |
@@ -52,3 +52,10 @@ Data: [RSNA Pneumonia Detection Challenge 2018](https://www.rsna.org/artificial-
 untuk penelitian dan pendidikan, wajib mencantumkan atribusi, dan dilarang mencoba mengenali pasien.
 
 Bobot awal: ImageNet dari torchvision.
+
+## Asal metode
+
+Proyek ini menggabungkan dua versi yang dikerjakan anggota tim. Grad-CAM++, energy ratio, uji statistik (McNemar dan Wilcoxon),
+interval kepercayaan bootstrap, dan baseline metadata diambil dari
+[RizStillLearning/pneumonia-detection](https://github.com/RizStillLearning/pneumonia-detection), lalu ditulis ulang dan
+dihitung dengan data dan model di repositori ini.
