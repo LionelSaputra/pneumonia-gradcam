@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 from matplotlib.patches import FancyBboxPatch, Rectangle
+from matplotlib.ticker import MaxNLocator
 from sklearn.metrics import precision_recall_curve, roc_curve
 
 from model import SIZE, gradcam, load_model
@@ -22,6 +23,16 @@ plt.rcParams.update({
     "axes.grid": True, "axes.axisbelow": True, "grid.color": GRID, "grid.linewidth": 0.8, "lines.linewidth": 2,
     "lines.solid_capstyle": "round", "legend.frameon": False, "axes.titlesize": 10, "axes.titleweight": "bold",
     "axes.titlelocation": "left", "savefig.dpi": 200, "savefig.bbox": "tight", "savefig.facecolor": "white"})
+
+
+def comma(*axes, x=True, y=True):
+    """Angka sumbu berformat Indonesia (koma desimal)."""
+    fmt = lambda v, _: f"{v:g}".replace(".", ",")
+    for ax in axes:
+        if x:
+            ax.xaxis.set_major_formatter(fmt)
+        if y:
+            ax.yaxis.set_major_formatter(fmt)
 
 
 def save(fig, name):
@@ -44,13 +55,13 @@ def show(ax, img, boxes="[]", cam=None, title=""):
 
 def pipeline():
     steps = [("Dataset", "29.684 X-ray\n12.233 pasien"), ("Praproses", "320×320 px\nnormalisasi"), ("Bagi data", "per pasien\n70 / 10 / 20%"),
-             ("Pelatihan", "DenseNet121, ResNet50,\nEfficientNet-B0"), ("Validasi", "pilih model,\nambang, CAM"), ("Uji", "klasifikasi +\nheatmap"),
+             ("Pelatihan", "DenseNet121\nResNet50\nEfficientNet-B0"), ("Validasi", "pilih model,\nambang, CAM"), ("Uji", "klasifikasi +\nheatmap"),
              ("Inference", "aplikasi\nStreamlit")]
     fig, ax = plt.subplots(figsize=(7.2, 1.25))
     for i, (head, body) in enumerate(steps):
         ax.add_patch(FancyBboxPatch((i * 1.2, 0), 1, 1, boxstyle="round,pad=0,rounding_size=0.08", fc="#cce3fd" if i in (3, 5) else "#f3f6fa", ec=GRAY, lw=0.8))
         ax.text(i * 1.2 + 0.5, 0.74, head, ha="center", va="center", fontsize=7.2, fontweight="bold")
-        ax.text(i * 1.2 + 0.5, 0.32, body, ha="center", va="center", fontsize=6.6, color=MUTED, linespacing=1.35)
+        ax.text(i * 1.2 + 0.5, 0.32, body, ha="center", va="center", fontsize=6.6 if body.count("\n") < 2 else 5.9, color=MUTED, linespacing=1.35 if body.count("\n") < 2 else 1.2)
         if i:
             ax.annotate("", (i * 1.2 - 0.01, 0.5), (i * 1.2 - 0.19, 0.5), arrowprops=dict(arrowstyle="-|>", color=MUTED, lw=1))
     ax.set(xlim=(-0.02, 8.22), ylim=(-0.03, 1.03))
@@ -59,7 +70,7 @@ def pipeline():
 
 
 def training():
-    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.45))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.8))
     for arch, c in COLOR.items():
         h = pd.read_csv(ROOT / f"results/history_{arch}.csv")
         a.plot(h.epoch, h.train_loss, color=c, label=f"{LABEL[arch]}, latih")
@@ -69,9 +80,12 @@ def training():
         b.plot(h.epoch[i], h.val_auprc[i], "o", ms=8, color=c, mec="white", mew=1.5)
     a.set(title="Loss", xlabel="Epoch")
     b.set(title="AUPRC validasi (titik = epoch terpilih)", xlabel="Epoch")
+    for ax in (a, b):
+        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    comma(a, b, x=False)
     a.legend(fontsize=7, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.36))
     b.legend(fontsize=7, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.36))
-    fig.tight_layout()
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.9, bottom=0.42, wspace=0.28)  # tight_layout menimpa label Epoch dengan legenda
     save(fig, "pelatihan")
 
 
@@ -94,6 +108,7 @@ def curves(m, t):
     b.set(title="Kurva precision–recall", xlabel="Recall", ylabel="Precision", xlim=(0, 1), ylim=(0, 1.01))
     a.legend(fontsize=7.5, loc="lower right")
     b.legend(fontsize=7.5, loc="upper right")
+    comma(a, b)
     fig.text(0.5, -0.03, "■ ambang 0,5     ● ambang recall 90%", ha="center", fontsize=8, color=MUTED)
     fig.tight_layout()
     save(fig, "roc_pr")

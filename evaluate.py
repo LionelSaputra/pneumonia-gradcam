@@ -49,7 +49,7 @@ def localization(cam, mask):
 def threshold_for_recall(y, p, target):
     """Ambang tertinggi yang masih mencapai recall target."""
     pos = np.sort(p[y == 1])
-    return float(pos[int((1 - target) * len(pos))])
+    return float(pos[int(round((1 - target) * len(pos), 9))])  # round: 1 - 0,9 = 0,0999... di floating point
 
 
 def classification(y, p, t):
@@ -83,15 +83,15 @@ def mcnemar(a, b):
     return dict(hanya_a=only_a, hanya_b=only_b, p=float(binomtest(only_a, only_a + only_b).pvalue))
 
 
-def cpu_seconds(model, n=10):
-    """Median waktu skor + Grad-CAM untuk satu X-ray pada CPU, seperti di aplikasi."""
+def cpu_seconds(model, cam_size, n=30):
+    """Median waktu skor + Grad-CAM untuk satu X-ray pada CPU, dengan ukuran CAM yang dipakai aplikasi."""
     import model as net  # fungsi asli, bukan versi yang mungkin dibungkus untuk evaluasi berkelompok
     model, x, times = model.cpu(), torch.rand(1, 1, SIZE, SIZE), []
     for _ in range(n + 2):
         t0 = time.perf_counter()
         with torch.no_grad():
             model(x)
-        net.gradcam(model, x, 448)
+        net.gradcam(model, x, cam_size)
         times.append(time.perf_counter() - t0)
     return float(np.median(times[2:]))
 
@@ -148,7 +148,7 @@ def main():
                          tau=float(TAUS[k - 2]), hit=loc[:, 0].mean(), energi=loc[:, 1].mean(), iou=loc[:, 2].mean(),
                          auprc_piksel=pixel_auprc(cams(model, tpos, size)),
                          plus=dict(tau=float(TAUS[k_pp - 2]), hit=loc_pp[:, 0].mean(), energi=loc_pp[:, 1].mean(), iou=loc_pp[:, 2].mean())))
-        runs[-1].update(param_juta=sum(p.numel() for p in model.parameters()) / 1e6, detik_cpu=cpu_seconds(model))
+        runs[-1].update(param_juta=sum(p.numel() for p in model.parameters()) / 1e6, detik_cpu=cpu_seconds(model, size))
         keep[arch] = pt, loc, loc_pp
         print(json.dumps(runs[-1], default=float), flush=True)
 

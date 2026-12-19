@@ -28,6 +28,9 @@ y = rng.random(5000) < 0.24
 p = np.clip(rng.normal(0.4 + 0.2 * y, 0.15), 0, 1)
 t = threshold_for_recall(y, p, 0.9)
 assert classification(y, p, t)["recall"] >= 0.9 > classification(y, p, np.nextafter(t, 1))["recall"]
+yy, pp = np.r_[np.ones(1000), np.zeros(50)].astype(bool), np.r_[np.linspace(0, 1, 1000), np.zeros(50)]
+t = threshold_for_recall(yy, pp, 0.9)  # 1000 positif: tepat 900 ditemukan pada ambang tertinggi
+assert classification(yy, pp, t)["recall"] == 0.9
 m = classification(np.array([1, 1, 0, 0]), np.array([0.9, 0.1, 0.8, 0.2]), 0.5)
 assert (m["tp"], m["fn"], m["fp"], m["tn"]) == (1, 1, 1, 1) and m["recall"] == m["precision"] == 0.5
 

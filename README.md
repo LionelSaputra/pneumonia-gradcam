@@ -15,9 +15,10 @@ Model bisa dipilih di panel kiri aplikasi; model utama dipilih dari data validas
 
 ## Mengulang eksperimen
 
-**Di Google Colab (disarankan):** buka `pneumonia_gradcam_colab.ipynb` (semua tahap) atau `colab_latih_model.ipynb`
-(melatih satu model saja) di Colab, pilih runtime GPU, lalu Runtime → Run all. Keduanya memakai `split.csv.gz` dari
-repositori ini, jadi pembagian datanya persis sama dengan laporan.
+**Di Google Colab (disarankan):** buka `pneumonia_gradcam_colab.ipynb` (semua tahap, termasuk pembanding tanpa pretrained)
+atau `colab_latih_model.ipynb` (melatih satu model saja) di Colab, pilih runtime GPU, lalu Runtime → Run all. Keduanya memakai
+`split.csv.gz` dari repositori ini dan memeriksa sidik jarinya, jadi pembagian datanya persis sama dengan laporan.
+Dengan GPU ≥ 20 GB (L4/A100) ketiga model dilatih bersamaan (±1 jam di L4); di T4 dilatih satu per satu.
 
 **Di komputer sendiri** (butuh GPU dan ±10 GB ruang kosong):
 
@@ -43,9 +44,9 @@ python test_project.py          # uji cepat fungsi penting
 | `figures.py` | Gambar untuk laporan |
 | `app.py`, `.streamlit/` | Aplikasi Streamlit dan temanya |
 | `split.csv.gz` | Pembagian latih/validasi/uji yang dipakai di laporan |
-| `models/` | `app_*.pt`, ketiga model beserta ambang dan pengaturan heatmap-nya untuk aplikasi. Bobot mentah dari `train.py` juga disimpan di sini (tidak disertakan di zip karena besar) |
+| `models/` | `app_*.pt`, ketiga model beserta ambang dan pengaturan heatmap-nya untuk aplikasi. Bobot mentah dari `train.py` juga disimpan di sini, tetapi tidak disertakan di repositori maupun zip karena besar: jalankan `train.py` dulu sebelum `evaluate.py` |
 | `results/` | Angka (`metrics.json`), prediksi data uji, riwayat pelatihan, gambar |
-| `results/metrics_pelatihan_ulang.json` | Hasil pelatihan ulang dengan pembagian pasien lain, untuk memeriksa kestabilan |
+| `results/metrics_pelatihan_ulang.json` | Hasil pelatihan ulang DenseNet121 dan ResNet50 dengan pembagian pasien lain (dibuat `prepare_data.py` tanpa `split.csv.gz` di komputer lokal; pembagiannya tidak disimpan), untuk memeriksa kestabilan |
 | `samples/` | Citra contoh untuk aplikasi |
 
 ## Data dan atribusi

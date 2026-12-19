@@ -66,7 +66,8 @@ def gradcam(model, x, size=SIZE, plus=False):
     if plus:  # bobot tiap posisi: alpha = g^2 / (2 g^2 + sum(A) g^3), hanya gradien positif yang dihitung
         g2 = grad ** 2
         denom = 2 * g2 + fmap.detach().sum((2, 3), keepdim=True) * grad ** 3
-        weight = (g2 / torch.where(denom != 0, denom, torch.ones_like(denom)) * F.relu(grad)).sum((2, 3), keepdim=True)
+        alpha = g2 / torch.where(denom != 0, denom, torch.ones_like(denom))
+        weight = (alpha * F.relu(grad)).sum((2, 3), keepdim=True)
     else:  # bobot kanal = rata-rata gradien
         weight = grad.mean((2, 3), keepdim=True)
     cam = F.relu((weight * fmap).sum(1, keepdim=True)).detach()

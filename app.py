@@ -60,7 +60,11 @@ def get_summary():
 def read_image(file, name):
     """PNG/JPG/DICOM -> citra grayscale 8-bit."""
     if not name.lower().endswith((".dcm", ".dicom")):
-        return Image.open(file).convert("L")
+        img = Image.open(file)
+        if img.mode.startswith(("I", "F")):  # PNG 16-bit: skalakan ke 0-255, convert("L") akan memotong nilai > 255
+            a = np.asarray(img, np.float32)
+            img = Image.fromarray(((a - a.min()) / max(float(np.ptp(a)), 1) * 255).astype(np.uint8))
+        return img.convert("L")
     ds = pydicom.dcmread(file)
     px = ds.pixel_array.astype(np.float32)
     if px.ndim != 2:
@@ -151,7 +155,7 @@ if file is None:
     st.stop()
 try:
     img = read_image(file, name)
-except (UnidentifiedImageError, pydicom.errors.InvalidDicomError, AttributeError, ValueError, OSError) as e:
+except (UnidentifiedImageError, Image.DecompressionBombError, pydicom.errors.InvalidDicomError, AttributeError, ValueError, OSError, RuntimeError) as e:
     st.error(f"Berkas tidak dapat dibaca sebagai citra X-ray ({e}). Simpan ulang sebagai PNG atau JPG, lalu unggah lagi.")
     st.stop()
 if min(img.size) < 200:
