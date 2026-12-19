@@ -1,8 +1,9 @@
-"""Evaluasi DenseNet121 dan ResNet50: klasifikasi (fokus recall) dan Grad-CAM / Grad-CAM++ terhadap kotak radiolog.
+"""Evaluasi DenseNet121, ResNet50, dan EfficientNet-B0: klasifikasi (fokus recall) dan Grad-CAM / Grad-CAM++ terhadap kotak radiolog.
 
 Keluaran: results/metrics.json, results/test_predictions.csv, models/app_model.pt
 """
 import json
+import time
 from itertools import combinations
 from pathlib import Path
 
@@ -21,6 +22,8 @@ TARGET_RECALL = 0.90
 TAUS = np.round(np.arange(0.1, 1, 0.1), 1)
 CAM_SIZES = (320, 384, 448)  # ukuran citra untuk Grad-CAM yang dicoba pada data validasi
 N_BOOT = 1000
+ARCHS = ("densenet121", "resnet50", "efficientnet_b0")
+BASELINE = "resnet50"  # CNN pembanding standar; model lain diukur selisihnya terhadap model ini
 
 
 def box_mask(boxes, size=SIZE):
@@ -79,6 +82,18 @@ def mcnemar(a, b):
     return dict(hanya_a=only_a, hanya_b=only_b, p=float(binomtest(only_a, only_a + only_b).pvalue))
 
 
+def cpu_seconds(model, n=10):
+    """Median waktu skor + Grad-CAM untuk satu X-ray pada CPU, seperti di aplikasi."""
+    model, x, times = model.cpu(), torch.rand(1, 1, SIZE, SIZE), []
+    for _ in range(n + 2):
+        t0 = time.perf_counter()
+        with torch.no_grad():
+            model(x)
+        gradcam(model, x, 448)
+        times.append(time.perf_counter() - t0)
+    return float(np.median(times[2:]))
+
+
 def metadata_features(df, median_age):
     """Arah foto, jenis kelamin, dan umur: petunjuk yang tersedia tanpa melihat citra."""
     age = df.age.where(df.age <= 100).fillna(median_age) / 100  # umur > 100 tahun dianggap salah ketik
@@ -111,7 +126,7 @@ def main():
         return 2 + int(t[:, 2:].mean(0).argmax())
 
     runs, keep = [], {}
-    for arch in ("densenet121", "resnet50"):
+    for arch in ARCHS:
         model, ckpt = load_model(ROOT / f"models/{arch}.pt", DEVICE)
         pv, pt = predict(model, images, val), predict(model, images, test)
         trial = []
@@ -131,13 +146,13 @@ def main():
                          tau=float(TAUS[k - 2]), hit=loc[:, 0].mean(), energi=loc[:, 1].mean(), iou=loc[:, 2].mean(),
                          auprc_piksel=pixel_auprc(cams(model, tpos, size)),
                          plus=dict(tau=float(TAUS[k_pp - 2]), hit=loc_pp[:, 0].mean(), energi=loc_pp[:, 1].mean(), iou=loc_pp[:, 2].mean())))
+        runs[-1].update(param_juta=sum(p.numel() for p in model.parameters()) / 1e6, detik_cpu=cpu_seconds(model))
         keep[arch] = pt, loc, loc_pp
         print(json.dumps(runs[-1], default=float), flush=True)
 
     # AUPRC validasi yang selisihnya < 0,005 dianggap setara; penentunya ketepatan heatmap pada data validasi
     top = max(r["val_auprc"] for r in runs)
     best = max((r for r in runs if r["val_auprc"] > top - 0.005), key=lambda r: r["val_hit"])
-    other = next(r for r in runs if r is not best)
     t = best["at_recall"]["threshold"]
     out = df.iloc[test].drop(columns=["split", "sop_uid", "readers"])
     for r in runs:
@@ -166,16 +181,25 @@ def main():
         tests[name] = dict(pointing=mcnemar(gc[:, 0], ref[:, 0]),
                            energi=float(wilcoxon(gc[:, 1], ref[:, 1]).pvalue), iou=float(wilcoxon(gc[:, 2], ref[:, 2]).pvalue))
 
+    # Setiap model dibandingkan dengan baseline model pada X-ray positif yang sama
+    base_loc = keep[BASELINE][1]
+    tests["vs_baseline"] = {a: dict(pointing=mcnemar(keep[a][1][:, 0], base_loc[:, 0]), iou=float(wilcoxon(keep[a][1][:, 2], base_loc[:, 2]).pvalue))
+                            for a in ARCHS if a != BASELINE}
+
     # Interval kepercayaan 95% (bootstrap per pasien)
-    yt, pb, po = out.label.to_numpy(), out.prob.to_numpy(), out["prob_" + other["arch"]].to_numpy()
+    yt, pb, pbase = out.label.to_numpy(), out.prob.to_numpy(), out["prob_" + BASELINE].to_numpy()
     med_age = df.age[train_rows].where(df.age[train_rows] <= 100).median()
     meta = LogisticRegression().fit(metadata_features(df.iloc[train_rows], med_age), y[train_rows])
     p_meta = meta.predict_proba(metadata_features(df.iloc[test], med_age))[:, 1]
     cls_stats = dict(auroc=lambda b: roc_auc_score(yt[b], pb[b]), auprc=lambda b: average_precision_score(yt[b], pb[b]),
                      recall=lambda b: (pb[b][yt[b] == 1] >= t).mean(), spesifisitas=lambda b: (pb[b][yt[b] == 0] < t).mean(),
-                     precision=lambda b: yt[b][pb[b] >= t].mean(), auroc_lain=lambda b: roc_auc_score(yt[b], po[b]),
-                     selisih_auroc=lambda b: roc_auc_score(yt[b], pb[b]) - roc_auc_score(yt[b], po[b]),
+                     precision=lambda b: yt[b][pb[b] >= t].mean(),
                      auroc_metadata=lambda b: roc_auc_score(yt[b], p_meta[b]))
+    for a in ARCHS:
+        pa = out["prob_" + a].to_numpy()
+        cls_stats["auroc_" + a] = lambda b, pa=pa: roc_auc_score(yt[b], pa[b])
+        if a != BASELINE:
+            cls_stats["selisih_" + a] = lambda b, pa=pa: roc_auc_score(yt[b], pa[b]) - roc_auc_score(yt[b], pbase[b])
     ci = {k: bootstrap(out.patient, f) for k, f in cls_stats.items()}
     loc_stats = dict(hit=gc[:, 0], energi=gc[:, 1], iou=gc[:, 2], hit_pp=pp[:, 0], energi_pp=pp[:, 1], iou_pp=pp[:, 2],
                      hit_prior=prior_loc[:, 0], iou_prior=prior_loc[:, 2])
@@ -196,7 +220,7 @@ def main():
     readers = df.readers.map(json.loads)
     multi, easy = out[readers[test].map(len) >= 3], out[out.cls != "No Lung Opacity / Not Normal"]
     result = dict(
-        utama=best["arch"], target_recall=TARGET_RECALL, runs=runs, subgrup=subgroup, rincian=detail,
+        utama=best["arch"], baseline=BASELINE, target_recall=TARGET_RECALL, runs=runs, subgrup=subgroup, rincian=detail,
         prior=dict(hit=prior_loc[:, 0].mean(), energi=prior_loc[:, 1].mean(), iou=prior_loc[:, 2].mean(),
                    auprc_piksel=pixel_auprc(prior for _ in tpos)),
         rata=dict(hit=area.mean(), energi=area.mean(), iou=area.mean()), luas_kotak=area.mean(),

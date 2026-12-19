@@ -13,8 +13,8 @@ from model import SIZE, gradcam, load_model
 
 ROOT = Path(__file__).parent
 OUT = ROOT / "results/figures"
-COLOR = {"densenet121": "#257de0", "resnet50": "#f47230"}
-LABEL = {"densenet121": "DenseNet121", "resnet50": "ResNet50"}
+COLOR = {"densenet121": "#257de0", "resnet50": "#f47230", "efficientnet_b0": "#1b9e77"}
+LABEL = {"densenet121": "DenseNet121", "resnet50": "ResNet50", "efficientnet_b0": "EfficientNet-B0"}
 INK, MUTED, GRID, GRAY = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 plt.rcParams.update({
     "font.family": ["Segoe UI", "DejaVu Sans"], "font.size": 9, "text.color": INK, "axes.labelcolor": MUTED,
@@ -44,7 +44,7 @@ def show(ax, img, boxes="[]", cam=None, title=""):
 
 def pipeline():
     steps = [("Dataset", "29.684 X-ray\n12.233 pasien"), ("Praproses", "320×320 px\nnormalisasi"), ("Bagi data", "per pasien\n70 / 10 / 20%"),
-             ("Pelatihan", "DenseNet121\nResNet50"), ("Validasi", "pilih model,\nambang, CAM"), ("Uji", "klasifikasi +\nheatmap"),
+             ("Pelatihan", "DenseNet121, ResNet50,\nEfficientNet-B0"), ("Validasi", "pilih model,\nambang, CAM"), ("Uji", "klasifikasi +\nheatmap"),
              ("Inference", "aplikasi\nStreamlit")]
     fig, ax = plt.subplots(figsize=(7.2, 1.25))
     for i, (head, body) in enumerate(steps):
@@ -69,8 +69,8 @@ def training():
         b.plot(h.epoch[i], h.val_auprc[i], "o", ms=8, color=c, mec="white", mew=1.5)
     a.set(title="Loss", xlabel="Epoch")
     b.set(title="AUPRC validasi (titik = epoch terpilih)", xlabel="Epoch")
-    a.legend(fontsize=7.5, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.36))
-    b.legend(fontsize=7.5, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.36))
+    a.legend(fontsize=7, ncol=2, loc="upper center", bbox_to_anchor=(0.5, -0.36))
+    b.legend(fontsize=7, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.36))
     fig.tight_layout()
     save(fig, "pelatihan")
 
@@ -101,15 +101,17 @@ def curves(m, t):
 
 def localization(m):
     b = next(r for r in m["runs"] if r["arch"] == m["utama"])
-    o = next(r for r in m["runs"] if r["arch"] != m["utama"])
-    rows = [(f"Grad-CAM, {LABEL[b['arch']]}", b, COLOR[b["arch"]]), (f"Grad-CAM++, {LABEL[b['arch']]}", b["plus"], "#8ab8ee"),
-            (f"Grad-CAM, {LABEL[o['arch']]}", o, COLOR[o["arch"]]), ("Posisi rata-rata", m["prior"], GRAY), ("Heatmap rata", m["rata"], "#e3e3e3")]
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 2.1), sharey=True)
+    light = lambda c: "#" + "".join(f"{int(c[i:i + 2], 16) + (255 - int(c[i:i + 2], 16)) * 45 // 100:02x}" for i in (1, 3, 5))
+    rows = [(f"Grad-CAM, {LABEL[b['arch']]}", b, COLOR[b["arch"]]), (f"Grad-CAM++, {LABEL[b['arch']]}", b["plus"], light(COLOR[b["arch"]]))]
+    rows += [(f"Grad-CAM, {LABEL[r['arch']]}", r, COLOR[r["arch"]]) for r in m["runs"] if r is not b]
+    rows += [("Posisi rata-rata", m["prior"], GRAY), ("Heatmap rata", m["rata"], "#e3e3e3")]
+    n_cnn = len(rows) - 2
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 0.4 * len(rows) + 0.3), sharey=True)
     for ax, key, title, top in zip(axes, ("hit", "energi", "iou"), ("Pointing game", "Energy ratio", "IoU"), (1, 0.6, 0.6)):
         v = [r[key] for _, r, _ in rows]
         ax.barh([n for n, _, _ in rows], v, height=0.55, color=[c for _, _, c in rows])
         for i, x in enumerate(v):
-            dark = i >= 3
+            dark = i >= n_cnn
             label = (f"{x:.0%}" if key == "hit" else f"{x:.2f}").replace(".", ",")
             ax.text(x + 0.012 * top if dark else x - 0.012 * top, i, label, va="center", ha="left" if dark else "right",
                     fontweight="bold", fontsize=7.5, color=INK if dark else "white")
@@ -123,7 +125,7 @@ def localization(m):
         ax.xaxis.set_major_formatter(lambda x, _: f"{x:.1f}".replace(".", ","))
     h = m["radiolog"]["iou"]
     axes[2].axvline(h, color=MUTED, lw=1.2, ls=(0, (5, 3)))
-    axes[2].text(h + 0.01, 4.35, f"antar-radiolog {h:.2f}".replace(".", ","), fontsize=7, color=MUTED, va="center")
+    axes[2].text(h + 0.01, len(rows) - 0.65, f"antar-radiolog {h:.2f}".replace(".", ","), fontsize=7, color=MUTED, va="center")
     fig.tight_layout(w_pad=0.6)
     save(fig, "lokalisasi")
 

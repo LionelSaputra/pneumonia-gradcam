@@ -1,4 +1,4 @@
-"""Pengklasifikasi pneumonia (DenseNet121 / ResNet50) dan Grad-CAM, dipakai bersama oleh train, evaluate, dan app."""
+"""Pengklasifikasi pneumonia (DenseNet121 / ResNet50 / EfficientNet-B0) dan Grad-CAM, dipakai bersama oleh train, evaluate, dan app."""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -29,6 +29,10 @@ class PneumoniaNet(nn.Module):
         elif arch == "resnet50":  # 49 lapis konvolusi + 4 shortcut
             self.backbone = nn.Sequential(*list(models.resnet50(weights=weights).children())[:-2])
             channels = 2048
+        elif arch == "efficientnet_b0":  # 81 lapis konvolusi (MBConv + squeeze-and-excitation), 4 juta parameter
+            # ReLU memotong nilai negatif SiLU (minimal -0,28) agar Grad-CAM++ berlaku, seperti ReLU pada DenseNet121
+            self.backbone = nn.Sequential(models.efficientnet_b0(weights=weights).features, nn.ReLU())
+            channels = 1280
         else:
             raise ValueError(f"arsitektur tidak dikenal: {arch}")
         self.head = nn.Sequential(nn.Dropout(0.2), nn.Linear(channels, 1))  # Linear = "Dense" di Keras, 1 neuron keluaran

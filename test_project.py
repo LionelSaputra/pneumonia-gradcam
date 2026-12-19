@@ -38,7 +38,7 @@ assert abs(reader_iou([[a, b, [["Normal", None]]]])["iou"] - 1 / 3) < 1e-6
 x = torch.rand(2, 1, SIZE, SIZE)
 aug = augment(x)
 assert aug.shape == x.shape and 0 <= aug.min() and aug.max() <= 1
-for arch in ("densenet121", "resnet50"):
+for arch in ("densenet121", "resnet50", "efficientnet_b0"):
     net = PneumoniaNet(arch, pretrained=False)
     assert net(x).shape == (2,)
     for size, plus in ((SIZE, False), (448, False), (448, True)):
