@@ -133,7 +133,7 @@ def localization(m):
 def examples(m, t):
     """Empat kasus dipilih dengan aturan tetap, bukan dipilih manual."""
     images = np.load(ROOT / "data/images.npy", mmap_mode="r")
-    model, ckpt = load_model(ROOT / "models/app_model.pt")
+    model, ckpt = load_model(ROOT / f"models/app_{m['utama']}.pt")
     tp, fn = t[(t.label == 1) & (t.pred == 1)], t[(t.label == 1) & (t.pred == 0)]
     fp = t[(t.label == 0) & (t.pred == 1)]
     near = lambda d, col, q: d.index[(d[col] - d[col].quantile(q)).abs().argmin()]

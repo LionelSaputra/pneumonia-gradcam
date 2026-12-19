@@ -1,6 +1,6 @@
 """Evaluasi DenseNet121, ResNet50, dan EfficientNet-B0: klasifikasi (fokus recall) dan Grad-CAM / Grad-CAM++ terhadap kotak radiolog.
 
-Keluaran: results/metrics.json, results/test_predictions.csv, models/app_model.pt
+Keluaran: results/metrics.json, results/test_predictions.csv, models/app_<arsitektur>.pt (satu per model, untuk aplikasi)
 """
 import json
 import time
@@ -85,12 +85,13 @@ def mcnemar(a, b):
 
 def cpu_seconds(model, n=10):
     """Median waktu skor + Grad-CAM untuk satu X-ray pada CPU, seperti di aplikasi."""
+    import model as net  # fungsi asli, bukan versi yang mungkin dibungkus untuk evaluasi berkelompok
     model, x, times = model.cpu(), torch.rand(1, 1, SIZE, SIZE), []
     for _ in range(n + 2):
         t0 = time.perf_counter()
         with torch.no_grad():
             model(x)
-        gradcam(model, x, 448)
+        net.gradcam(model, x, 448)
         times.append(time.perf_counter() - t0)
     return float(np.median(times[2:]))
 
@@ -239,8 +240,10 @@ def main():
         pasien=df.groupby("split").patient.nunique().to_dict())
     (ROOT / "results/metrics.json").write_text(json.dumps(result, indent=1, default=float), encoding="utf-8")
 
-    ckpt = torch.load(ROOT / f"models/{best['arch']}.pt", weights_only=True)
-    torch.save(dict(ckpt, threshold=t, tau=best["tau"], tau_pp=best["plus"]["tau"], cam_size=best["cam_size"]), ROOT / "models/app_model.pt")
+    for r in runs:  # bobot + ambang skrining + pengaturan heatmap, semuanya dipilih di data validasi
+        ckpt = torch.load(ROOT / f"models/{r['arch']}.pt", weights_only=True)
+        torch.save(dict(ckpt, threshold=r["at_recall"]["threshold"], tau=r["tau"], tau_pp=r["plus"]["tau"], cam_size=r["cam_size"]),
+                   ROOT / f"models/app_{r['arch']}.pt")
     print("model utama:", best["arch"])
 
 

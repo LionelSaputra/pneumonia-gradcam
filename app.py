@@ -17,6 +17,7 @@ from model import SIZE, gradcam, load_model
 
 ROOT = Path(__file__).parent
 BOX = (64, 255, 120)
+NAME = {"densenet121": "DenseNet121", "resnet50": "ResNet50", "efficientnet_b0": "EfficientNet-B0"}
 AMBER, GREEN = "#B7701A", "#2F7D5B"
 desimal = lambda v, n=2: f"{v:.{n}f}".replace(".", ",")
 persen = lambda v: f"{100 * v:.0f}%"
@@ -47,14 +48,13 @@ h1 { font-weight: 600; letter-spacing: -0.01em; font-size: 2rem !important; }
 
 
 @st.cache_resource
-def get_model():
-    return load_model(ROOT / "models/app_model.pt")
+def get_model(arch):
+    return load_model(ROOT / f"models/app_{arch}.pt")
 
 
 @st.cache_data
 def get_summary():
-    m = json.loads((ROOT / "results/metrics.json").read_text(encoding="utf-8"))
-    return m, next(r for r in m["runs"] if r["arch"] == m["utama"])
+    return json.loads((ROOT / "results/metrics.json").read_text(encoding="utf-8"))
 
 
 def read_image(file, name):
@@ -72,9 +72,9 @@ def read_image(file, name):
 
 
 @st.cache_data(max_entries=16, show_spinner="Menganalisis citra...")
-def analyse(pixels, plus):
+def analyse(pixels, arch, plus):
     """Skor model dari citra 320 px dan heatmap dari citra yang diperbesar ke ukuran pilihan validasi."""
-    model, ckpt = get_model()
+    model, ckpt = get_model(arch)
     x = torch.from_numpy(pixels.astype(np.float32) / 255)[None, None]
     with torch.no_grad():
         prob = model(x).sigmoid().item()
@@ -117,7 +117,9 @@ def verdict(prob, threshold):
 
 st.set_page_config(page_title="Deteksi Pneumonia dari X-Ray Dada", page_icon="🫁", layout="wide")
 st.html(CSS)
-metrics, main_run = get_summary()
+metrics = get_summary()
+runs = {r["arch"]: r for r in metrics["runs"]}
+label = lambda a: NAME[a] + (" (utama)" if a == metrics["utama"] else " (baseline)" if a == metrics.get("baseline") else "")
 samples = json.loads((ROOT / "samples/samples.json").read_text(encoding="utf-8"))
 
 with st.sidebar:
@@ -130,14 +132,18 @@ with st.sidebar:
         s = st.selectbox("Contoh", samples, format_func=lambda s: s["judul"])
         file, name, boxes = ROOT / "samples" / s["file"], s["file"], s["boxes"]
     st.subheader("Pengaturan")
+    arch = st.selectbox("Model", [metrics["utama"]] + [a for a in runs if a != metrics["utama"]], format_func=label,
+                        help="Model utama dipilih dari data validasi. Dua model lain bisa dipakai sebagai pembanding.")
     mode = st.radio("Ambang keputusan", ["Skrining", "Standar (0,5)"],
                     help="Skrining memakai ambang yang menemukan ±90% kasus pada data validasi. Kasus terlewat lebih sedikit, alarm palsu lebih banyak.")
     method = st.segmented_control("Metode heatmap", ["Grad-CAM", "Grad-CAM++"], default="Grad-CAM", required=True)
     alpha = st.select_slider("Kepekatan heatmap", [round(0.1 * i, 1) for i in range(1, 10)], 0.5, format_func=lambda v: desimal(v, 1))
     st.caption("Alat bantu belajar, bukan alat diagnosis.")
 
+_, ckpt = get_model(arch)
+run = runs[arch]
 st.title("Deteksi Pneumonia dari X‑Ray Dada")
-st.html('<p class="subjudul">Model DenseNet121 memberi skor kecurigaan pneumonia, lalu heatmap menunjukkan bagian gambar '
+st.html(f'<p class="subjudul">Model {NAME[ckpt["arch"]]} memberi skor kecurigaan pneumonia, lalu heatmap menunjukkan bagian gambar '
         'yang paling memengaruhi skor itu. Untuk citra contoh, kotak hijau adalah area yang ditandai radiolog.</p>')
 
 if file is None:
@@ -152,9 +158,8 @@ if min(img.size) < 200:
     st.error("Resolusi citra terlalu kecil. Unggah citra minimal 200 × 200 piksel.")
     st.stop()
 
-_, ckpt = get_model()
 plus = method == "Grad-CAM++"
-prob, cam = analyse(np.asarray(img.resize((SIZE, SIZE), Image.Resampling.LANCZOS)), plus)
+prob, cam = analyse(np.asarray(img.resize((SIZE, SIZE), Image.Resampling.LANCZOS)), arch, plus)
 threshold = ckpt["threshold"] if mode == "Skrining" else 0.5
 verdict(prob, threshold)
 
@@ -179,18 +184,19 @@ with how:
     st.markdown(f"""
 1. Berkas dibaca sebagai citra abu-abu. DICOM dengan warna terbalik (MONOCHROME1) dibalik dulu.
 2. Citra diubah menjadi {SIZE}×{SIZE} piksel dan dinormalisasi seperti saat pelatihan.
-3. DenseNet121 menghasilkan skor 0 sampai 1. Skor ini untuk mengurutkan risiko, bukan peluang sakit.
-4. Skor dibandingkan dengan ambang. Ambang skrining ({desimal(main_run['at_recall']['threshold'])}) dipilih pada data validasi.
+3. {NAME[ckpt['arch']]} menghasilkan skor 0 sampai 1. Skor ini untuk mengurutkan risiko, bukan peluang sakit.
+4. Skor dibandingkan dengan ambang. Ambang skrining ({desimal(run['at_recall']['threshold'])}) dipilih pada data validasi untuk model ini.
 5. Heatmap dihitung dari lapisan konvolusi terakhir, dengan citra diperbesar ke {ckpt['cam_size']} piksel agar lebih halus.
 """)
 with perf:
-    ci, c = metrics["ci"], main_run["at_recall"]
-    rng = lambda k, f=desimal: f"{f(ci[k][0])}–{f(ci[k][1])}"
-    a, b, d = st.columns(3)
-    a.metric("AUROC", desimal(main_run["auroc"], 3), help=f"Interval kepercayaan 95%: {rng('auroc', lambda v: desimal(v, 3))}")
-    b.metric("Recall (skrining)", persen(c["recall"]), help=f"Interval kepercayaan 95%: {rng('recall', persen)}")
-    d.metric("Heatmap tepat di kotak", f"{persen(main_run['hit'])} / {persen(main_run['plus']['hit'])}",
+    ci, c = metrics["ci"], run["at_recall"]
+    auroc_ci = ci.get("auroc_" + arch)
+    a, b, d, e = st.columns(4)
+    a.metric("AUROC", desimal(run["auroc"], 3), help=f"Interval kepercayaan 95%: {desimal(auroc_ci[0], 3)}–{desimal(auroc_ci[1], 3)}" if auroc_ci else None)
+    b.metric("Recall (skrining)", persen(c["recall"]), help=f"Precision {persen(c['precision'])}, akurasi {persen(c['accuracy'])} pada ambang skrining.")
+    d.metric("Heatmap tepat di kotak", f"{persen(run['hit'])} / {persen(run['plus']['hit'])}",
              help="Grad-CAM / Grad-CAM++, pada X-ray uji positif. Tebakan posisi rata-rata: " + persen(metrics["prior"]["hit"]))
+    e.metric("Parameter", f"{desimal(run['param_juta'], 1)} juta")
     n_test = sum(int(v) for v in metrics["data"]["test"].values())
     st.caption(f"Dihitung pada {n_test:,} X-ray uji dari pasien yang tidak dipakai saat pelatihan.".replace(",", "."))
 with limits:

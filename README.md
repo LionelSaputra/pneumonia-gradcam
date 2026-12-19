@@ -10,20 +10,24 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Model (`models/app_model.pt`) dan 8 citra contoh sudah disertakan, jadi tidak perlu mengunduh dataset atau punya GPU.
+Ketiga model (`models/app_*.pt`) dan 8 citra contoh sudah disertakan, jadi tidak perlu mengunduh dataset atau punya GPU.
+Model bisa dipilih di panel kiri aplikasi; model utama dipilih dari data validasi.
 
 ## Mengulang eksperimen
 
-**Di Google Colab (disarankan):** unggah `pneumonia_gradcam_colab.ipynb`, pilih runtime GPU, lalu Runtime → Run all.
-Agar pembagian datanya persis sama dengan laporan, unggah juga `split.csv.gz` ke panel Files sebelum menjalankan.
+**Di Google Colab (disarankan):** buka `pneumonia_gradcam_colab.ipynb` (semua tahap) atau `colab_latih_model.ipynb`
+(melatih satu model saja) di Colab, pilih runtime GPU, lalu Runtime → Run all. Keduanya memakai `split.csv.gz` dari
+repositori ini, jadi pembagian datanya persis sama dengan laporan.
 
 **Di komputer sendiri** (butuh GPU dan ±10 GB ruang kosong):
 
 ```powershell
 python prepare_data.py          # unduh rilis lengkap RSNA (±4 GB), bagi per pasien
 python train.py densenet121
-python train.py resnet50
-python evaluate.py              # results/metrics.json, results/test_predictions.csv, models/app_model.pt
+python train.py resnet50          # baseline model
+python train.py efficientnet_b0
+python train.py densenet121 --scratch   # opsional: tanpa bobot ImageNet, untuk melihat manfaat pretrained
+python evaluate.py              # results/metrics.json, results/test_predictions.csv, models/app_*.pt
 python figures.py               # results/figures/*.png (jalankan setelah evaluate.py)
 python test_project.py          # uji cepat fungsi penting
 ```
@@ -32,14 +36,14 @@ python test_project.py          # uji cepat fungsi penting
 
 | Berkas | Isi |
 |---|---|
-| `model.py` | Arsitektur, Grad-CAM, dan Grad-CAM++ |
+| `model.py` | DenseNet121, ResNet50 (baseline), EfficientNet-B0, Grad-CAM, dan Grad-CAM++ |
 | `prepare_data.py` | Unduh, konversi DICOM, pembagian data per pasien |
-| `train.py` | Pelatihan dengan loss berbobot dan early stopping |
+| `train.py` | Pelatihan dengan loss berbobot dan early stopping (`--scratch` untuk tanpa pretrained) |
 | `evaluate.py` | Recall, AUROC, pointing game, energy ratio, IoU, baseline, uji statistik, interval kepercayaan 95% |
 | `figures.py` | Gambar untuk laporan |
 | `app.py`, `.streamlit/` | Aplikasi Streamlit dan temanya |
 | `split.csv.gz` | Pembagian latih/validasi/uji yang dipakai di laporan |
-| `models/` | `app_model.pt`, model utama untuk aplikasi. `train.py` juga menyimpan bobot kedua model di sini (tidak disertakan di zip karena besar) |
+| `models/` | `app_*.pt`, ketiga model beserta ambang dan pengaturan heatmap-nya untuk aplikasi. Bobot mentah dari `train.py` juga disimpan di sini (tidak disertakan di zip karena besar) |
 | `results/` | Angka (`metrics.json`), prediksi data uji, riwayat pelatihan, gambar |
 | `results/metrics_pelatihan_ulang.json` | Hasil pelatihan ulang dengan pembagian pasien lain, untuk memeriksa kestabilan |
 | `samples/` | Citra contoh untuk aplikasi |
