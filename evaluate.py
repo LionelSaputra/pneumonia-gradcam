@@ -24,6 +24,7 @@ CAM_SIZES = (320, 384, 448)  # ukuran citra untuk Grad-CAM yang dicoba pada data
 N_BOOT = 1000
 ARCHS = ("densenet121", "resnet50", "efficientnet_b0")
 BASELINE = "resnet50"  # CNN pembanding standar; model lain diukur selisihnya terhadap model ini
+ABLATION = ("densenet121_scratch",)  # dilatih tanpa bobot ImageNet; hanya pembanding, tidak ikut dipilih sebagai model utama
 
 
 def box_mask(boxes, size=SIZE):
@@ -126,7 +127,7 @@ def main():
         return 2 + int(t[:, 2:].mean(0).argmax())
 
     runs, keep = [], {}
-    for arch in ARCHS:
+    for arch in ARCHS + tuple(a for a in ABLATION if (ROOT / f"models/{a}.pt").exists()):
         model, ckpt = load_model(ROOT / f"models/{arch}.pt", DEVICE)
         pv, pt = predict(model, images, val), predict(model, images, test)
         trial = []
@@ -150,12 +151,14 @@ def main():
         keep[arch] = pt, loc, loc_pp
         print(json.dumps(runs[-1], default=float), flush=True)
 
+    ablation = [r for r in runs if r["arch"] in ABLATION]
+    runs = [r for r in runs if r["arch"] in ARCHS]
     # AUPRC validasi yang selisihnya < 0,005 dianggap setara; penentunya ketepatan heatmap pada data validasi
     top = max(r["val_auprc"] for r in runs)
     best = max((r for r in runs if r["val_auprc"] > top - 0.005), key=lambda r: r["val_hit"])
     t = best["at_recall"]["threshold"]
     out = df.iloc[test].drop(columns=["split", "sop_uid", "readers"])
-    for r in runs:
+    for r in runs + ablation:
         out["prob_" + r["arch"]] = keep[r["arch"]][0]
     out["prob"] = keep[best["arch"]][0]
     out["pred"] = (out.prob >= t).astype(int)
@@ -200,6 +203,10 @@ def main():
         cls_stats["auroc_" + a] = lambda b, pa=pa: roc_auc_score(yt[b], pa[b])
         if a != BASELINE:
             cls_stats["selisih_" + a] = lambda b, pa=pa: roc_auc_score(yt[b], pa[b]) - roc_auc_score(yt[b], pbase[b])
+    for r in ablation:  # manfaat pretrained: AUROC model pretrained dikurangi model dari nol
+        pa, pp_ = out["prob_" + r["arch"]].to_numpy(), out["prob_" + r["arch"].replace("_scratch", "")].to_numpy()
+        cls_stats["auroc_" + r["arch"]] = lambda b, pa=pa: roc_auc_score(yt[b], pa[b])
+        cls_stats["manfaat_" + r["arch"]] = lambda b, pa=pa, pp_=pp_: roc_auc_score(yt[b], pp_[b]) - roc_auc_score(yt[b], pa[b])
     ci = {k: bootstrap(out.patient, f) for k, f in cls_stats.items()}
     loc_stats = dict(hit=gc[:, 0], energi=gc[:, 1], iou=gc[:, 2], hit_pp=pp[:, 0], energi_pp=pp[:, 1], iou_pp=pp[:, 2],
                      hit_prior=prior_loc[:, 0], iou_prior=prior_loc[:, 2])
@@ -220,7 +227,7 @@ def main():
     readers = df.readers.map(json.loads)
     multi, easy = out[readers[test].map(len) >= 3], out[out.cls != "No Lung Opacity / Not Normal"]
     result = dict(
-        utama=best["arch"], baseline=BASELINE, target_recall=TARGET_RECALL, runs=runs, subgrup=subgroup, rincian=detail,
+        utama=best["arch"], baseline=BASELINE, target_recall=TARGET_RECALL, runs=runs, ablasi=ablation, subgrup=subgroup, rincian=detail,
         prior=dict(hit=prior_loc[:, 0].mean(), energi=prior_loc[:, 1].mean(), iou=prior_loc[:, 2].mean(),
                    auprc_piksel=pixel_auprc(prior for _ in tpos)),
         rata=dict(hit=area.mean(), energi=area.mean(), iou=area.mean()), luas_kotak=area.mean(),

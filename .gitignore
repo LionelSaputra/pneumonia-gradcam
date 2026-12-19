@@ -4,3 +4,5 @@ __pycache__/
 # bobot mentah, aplikasi hanya butuh app_model.pt
 models/densenet121.pt
 models/resnet50.pt
+models/efficientnet_b0.pt
+models/densenet121_scratch.pt
