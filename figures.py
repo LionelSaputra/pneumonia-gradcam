@@ -26,13 +26,18 @@ plt.rcParams.update({
 
 
 def comma(*axes, x=True, y=True):
-    """Angka sumbu berformat Indonesia (koma desimal)."""
-    fmt = lambda v, _: f"{v:g}".replace(".", ",")
+    """Angka sumbu berformat Indonesia (koma desimal), jumlah desimal seragam per sumbu."""
+    def fmt(axis):
+        def f(v, _):
+            locs = axis.get_majorticklocs()
+            d = next(d for d in range(7) if all(abs(round(t, d) - t) < 1e-9 for t in locs) or d == 6)
+            return f"{v:.{d}f}".replace(".", ",")
+        return f
     for ax in axes:
         if x:
-            ax.xaxis.set_major_formatter(fmt)
+            ax.xaxis.set_major_formatter(fmt(ax.xaxis))
         if y:
-            ax.yaxis.set_major_formatter(fmt)
+            ax.yaxis.set_major_formatter(fmt(ax.yaxis))
 
 
 def save(fig, name):
