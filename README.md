@@ -2,6 +2,8 @@
 
 ![Aplikasi: skor pneumonia, X-ray dengan kotak radiolog, dan heatmap Grad-CAM](results/figures/aplikasi.png)
 
+**Coba langsung: [pneumonia-gradcam.streamlit.app](https://pneumonia-gradcam.streamlit.app)** (kalau sedang tidur, klik tombol bangunkan dan tunggu sebentar)
+
 ## Menjalankan aplikasi
 
 Butuh Python 3.10–3.13. Dari folder ini:
@@ -19,9 +21,6 @@ Isi aplikasi:
 - **Bandingkan model**: X-ray yang sama dibaca DenseNet121, ResNet50, dan EfficientNet-B0.
 - **Kinerja**: angka di data uji, dengan ambang yang bisa digeser untuk melihat kasus terlewat dan alarm palsu.
 - **Tentang**: ringkasan proyek, batasan, dan sumber data.
-
-**Supaya bisa dibuka lewat link:** masuk ke [share.streamlit.io](https://share.streamlit.io) dengan akun GitHub, pilih *Create app*,
-isi repositori ini, branch `main`, dan file `app.py`, lalu *Deploy*.
 
 ## Mengulang eksperimen
 
