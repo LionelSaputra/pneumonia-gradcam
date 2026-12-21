@@ -1,9 +1,19 @@
 [theme]
 base = "light"
-primaryColor = "#1F4E79"
-backgroundColor = "#F7F9FA"
-secondaryBackgroundColor = "#EAF0F3"
-textColor = "#1D2B36"
+primaryColor = "#0F766E"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#E8F5F2"
+textColor = "#17302D"
+borderColor = "#CFE3DF"
+baseRadius = "10px"
+font = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+
+[theme.sidebar]
+primaryColor = "#FB923C"
+backgroundColor = "#134E4A"
+secondaryBackgroundColor = "#1D625C"
+textColor = "#F0FDFA"
+borderColor = "#3B7D77"
 
 [browser]
 gatherUsageStats = false

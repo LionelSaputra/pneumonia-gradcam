@@ -1,5 +1,6 @@
 # Klasifikasi Pneumonia dari X-Ray Dada + Evaluasi Grad-CAM dan Grad-CAM++
 
+![Aplikasi: skor pneumonia, X-ray dengan kotak radiolog, dan heatmap Grad-CAM](results/figures/aplikasi.png)
 
 ## Menjalankan aplikasi
 
@@ -11,7 +12,16 @@ streamlit run app.py
 ```
 
 Ketiga model (`models/app_*.pt`) dan 8 citra contoh sudah disertakan, jadi tidak perlu mengunduh dataset atau punya GPU.
-Model bisa dipilih di panel kiri aplikasi; model utama dipilih dari data validasi.
+
+Isi aplikasi:
+
+- **Periksa X-ray**: pakai contoh atau unggah PNG/JPG/DICOM, lihat skor dan heatmap, lalu unduh hasilnya.
+- **Bandingkan model**: X-ray yang sama dibaca DenseNet121, ResNet50, dan EfficientNet-B0.
+- **Kinerja**: angka di data uji, dengan ambang yang bisa digeser untuk melihat kasus terlewat dan alarm palsu.
+- **Tentang**: ringkasan proyek, batasan, dan sumber data.
+
+**Supaya bisa dibuka lewat link:** masuk ke [share.streamlit.io](https://share.streamlit.io) dengan akun GitHub, pilih *Create app*,
+isi repositori ini, branch `main`, dan file `app.py`, lalu *Deploy*.
 
 ## Mengulang eksperimen
 
@@ -21,6 +31,9 @@ atau `colab_latih_model.ipynb` (melatih satu model saja) di Colab, pilih runtime
 Dengan GPU ≥ 20 GB (L4/A100) ketiga model dilatih bersamaan (±1 jam di L4); di T4 dilatih satu per satu.
 
 **Di komputer sendiri** (butuh GPU dan ±10 GB ruang kosong):
+
+`requirements.txt` memasang PyTorch versi CPU di Linux supaya aplikasi ringan. Untuk melatih, pasang dulu PyTorch versi GPU dari
+[pytorch.org](https://pytorch.org/get-started/locally/).
 
 ```powershell
 python prepare_data.py          # unduh rilis lengkap RSNA (±4 GB), bagi per pasien
