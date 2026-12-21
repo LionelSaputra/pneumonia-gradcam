@@ -22,7 +22,7 @@ from model import SIZE, gradcam, load_model
 ROOT = Path(__file__).parent
 BOX = (64, 255, 120)
 NAME = {"densenet121": "DenseNet121", "resnet50": "ResNet50", "efficientnet_b0": "EfficientNet-B0"}
-ORANYE, TEAL = ("#9A3412", "#FFEDD5", "#EA580C"), ("#115E59", "#D5F5EF", "#0F766E")  # teks, latar, batang
+AMBER, HIJAU = ("#8A4F0C", "#FBEBD6", "#C77A1B"), ("#256B4C", "#E1F0E8", "#2F7D5B")  # teks, latar, batang
 desimal = lambda v, n=2: f"{v:.{n}f}".replace(".", ",")
 persen = lambda v, n=0: f"{100 * v:.{n}f}%".replace(".", ",")
 ribuan = lambda v: f"{v:,}".replace(",", ".")
@@ -32,30 +32,30 @@ KOMA = "replace(datum.label, '.', ',')"  # angka sumbu grafik memakai koma desim
 CSS = """
 <style>
 .block-container { max-width: 1200px; padding-top: 5rem; }
-h1 { font-weight: 800 !important; letter-spacing: -0.025em; font-size: 2.5rem !important; line-height: 1.1 !important; color: #115E59 !important; }
-.subjudul { color: #4A6562; margin: -0.4rem 0 1.4rem; max-width: 70ch; }
+h1 { font-weight: 800 !important; letter-spacing: -0.025em; font-size: 2.5rem !important; line-height: 1.1 !important; color: #1D2B36 !important; }
+.subjudul { color: #5B6B78; margin: -0.4rem 0 1.4rem; max-width: 70ch; }
 .vonis { display: flex; gap: 1.5rem 3rem; align-items: center; flex-wrap: wrap; border-radius: 16px; padding: 1.4rem 1.7rem; margin-bottom: 0.5rem; }
 .vonis .skor { font-size: 4rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .vonis .teks { flex: 1 1 260px; }
 .vonis .status { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
-.vonis .catatan { color: #334B48; margin-top: 0.3rem; max-width: 46ch; }
+.vonis .catatan { color: #45545F; margin-top: 0.3rem; max-width: 46ch; }
 .vonis .skala { flex: 1 1 300px; padding-bottom: 1.3rem; }
-.vonis .ujung { display: flex; justify-content: space-between; color: #334B48; font-size: 0.85rem; }
+.vonis .ujung { display: flex; justify-content: space-between; color: #45545F; font-size: 0.85rem; }
 .jalur { position: relative; height: 14px; background: #FFFFFF; border-radius: 7px; margin-top: 0.4rem; }
 .jalur .isi { height: 14px; border-radius: 7px; }
-.jalur .tanda { position: absolute; top: -5px; width: 3px; height: 24px; background: #17302D; border-radius: 2px; }
-.jalur .label { position: absolute; top: 22px; transform: translateX(-50%); font-size: 0.85rem; font-weight: 600; color: #17302D; white-space: nowrap; }
-.st-key-lightbox { background: #0B1B1A; border-radius: 16px; padding: 1.2rem 1.2rem 0.7rem; }
-.st-key-lightbox * { color: #CFE6E2 !important; opacity: 1 !important; }
-.cocok { background: #E8F5F2; border-radius: 12px; padding: 0.9rem 1.2rem; margin-top: 0.4rem; color: #17302D; }
-.kartu { border-radius: 14px; padding: 1.1rem 1.25rem; height: 100%; background: #E8F5F2; }
+.jalur .tanda { position: absolute; top: -5px; width: 3px; height: 24px; background: #1D2B36; border-radius: 2px; }
+.jalur .label { position: absolute; top: 22px; transform: translateX(-50%); font-size: 0.85rem; font-weight: 600; color: #1D2B36; white-space: nowrap; }
+.st-key-lightbox { background: #10171D; border-radius: 16px; padding: 1.2rem 1.2rem 0.7rem; }
+.st-key-lightbox * { color: #C9D3DA !important; opacity: 1 !important; }
+.cocok { background: #EAF0F3; border-radius: 12px; padding: 0.9rem 1.2rem; margin-top: 0.4rem; color: #1D2B36; }
+.kartu { border-radius: 14px; padding: 1.1rem 1.25rem; height: 100%; background: #EAF0F3; }
 .kartu .besar { font-size: 2.3rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.kartu .kecil { color: #334B48; margin-top: 0.25rem; }
-.kartu h4 { margin: 0 0 0.3rem; font-size: 1.05rem; font-weight: 700; color: #115E59; }
+.kartu .kecil { color: #45545F; margin-top: 0.25rem; }
+.kartu h4 { margin: 0 0 0.3rem; font-size: 1.05rem; font-weight: 700; color: #1D2B36; }
 .matriks { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .langkah { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.8rem; margin: 0.4rem 0 1.4rem; }
-[data-testid="stMetric"] { background: #E8F5F2; border-radius: 12px; padding: 0.9rem 1.1rem; }
-[data-testid="stMetricValue"] { font-weight: 700; color: #115E59; }
+[data-testid="stMetric"] { background: #EAF0F3; border-radius: 12px; padding: 0.9rem 1.1rem; }
+[data-testid="stMetricValue"] { font-weight: 700; color: #1D2B36; }
 </style>
 """
 
@@ -119,7 +119,7 @@ def draw_boxes(img, boxes):
 
 def verdict(prob, threshold):
     positive = prob >= threshold
-    teks, latar, batang = ORANYE if positive else TEAL
+    teks, latar, batang = AMBER if positive else HIJAU
     status = "Curiga pneumonia" if positive else "Tidak dicurigai pneumonia"
     note = ("Sebaiknya dibaca dokter atau radiolog. Tanda ini belum pasti pneumonia, karena kelainan paru lain sering ikut tertandai."
             if positive else "Model tidak menemukan tanda pneumonia yang cukup kuat. Ini bukan jaminan paru-parunya sehat.")
@@ -187,7 +187,7 @@ def limit_of(a):
     return get_model(a)[1]["threshold"] if mode == "Skrining" else 0.5
 
 
-def card(big, small, colors=TEAL):
+def card(big, small, colors=HIJAU):
     return f'<div class="kartu" style="background:{colors[1]}"><div class="besar" style="color:{colors[0]}">{big}</div><div class="kecil">{small}</div></div>'
 
 
@@ -241,7 +241,7 @@ def page_compare():
             note += f"<br>Titik terpanas di {'dalam' if mask[np.unravel_index(cam.argmax(), cam.shape)] else 'luar'} kotak"
         with col:
             st.markdown(f"**{label(a)}**")
-            st.html(card(desimal(p), note, ORANYE if positive else TEAL))
+            st.html(card(desimal(p), note, AMBER if positive else HIJAU))
             st.image(draw_boxes(overlay(img, cam, alpha), boxes or []), width="stretch", caption=method)
 
 
@@ -272,14 +272,14 @@ def page_performance():
         bars = alt.Chart(hist).mark_bar(opacity=0.75).encode(
             alt.X("x:Q", title="Skor model", scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(labelExpr=KOMA, grid=False)), x2="x2:Q",
             y=alt.Y("porsi:Q", stack=None, title="% X-ray dalam kelasnya", axis=alt.Axis(labelExpr=KOMA)), y2=alt.value(alt.expr("height")),
-            color=alt.Color("kelas:N", title=None, legend=alt.Legend(orient="top"), scale=alt.Scale(domain=["Pneumonia", "Bukan pneumonia"], range=["#EA580C", "#5FB8AD"])),
+            color=alt.Color("kelas:N", title=None, legend=alt.Legend(orient="top"), scale=alt.Scale(domain=["Pneumonia", "Bukan pneumonia"], range=["#C77A1B", "#9DB4C6"])),
             tooltip=[alt.Tooltip("kelas:N", title="Kelas"), alt.Tooltip("porsi:Q", title="% dalam kelasnya", format=".1f")])
-        rule = alt.Chart(pd.DataFrame(dict(x=[cut]))).mark_rule(color="#17302D", strokeWidth=3).encode(x="x:Q")
+        rule = alt.Chart(pd.DataFrame(dict(x=[cut]))).mark_rule(color="#1D2B36", strokeWidth=3).encode(x="x:Q")
         st.altair_chart((bars + rule).properties(height=330), width="stretch")
         st.caption("Garis hitam adalah ambang. Semua X-ray di sebelah kanannya ditandai curiga. Geser ke kiri: lebih sedikit yang terlewat, tapi alarm palsu bertambah.")
     with right:
-        st.html('<div class="matriks">' + card(ribuan(r["tp"]), "pneumonia ditemukan") + card(ribuan(r["fn"]), "pneumonia terlewat", ORANYE)
-                + card(ribuan(r["tn"]), "benar tidak ditandai") + card(ribuan(r["fp"]), "alarm palsu", ORANYE) + "</div>")
+        st.html('<div class="matriks">' + card(ribuan(r["tp"]), "pneumonia ditemukan") + card(ribuan(r["fn"]), "pneumonia terlewat", AMBER)
+                + card(ribuan(r["tn"]), "benar tidak ditandai") + card(ribuan(r["fp"]), "alarm palsu", AMBER) + "</div>")
         st.html(f'<div class="cocok">Recall <b>{persen(r["recall"], 1)}</b>, precision <b>{persen(r["precision"], 1)}</b>, '
                 f'spesifisitas <b>{persen(r["specificity"], 1)}</b>, akurasi <b>{persen(r["accuracy"], 1)}</b>.</div>')
 
@@ -293,8 +293,8 @@ def page_performance():
                         + [dict(nama="Menebak posisi rata-rata", nilai=100 * metrics["prior"]["hit"], jenis="tebakan")])
     base = alt.Chart(hits).encode(alt.Y("nama:N", title=None, sort=None, axis=alt.Axis(labelLimit=220)),
                                   alt.X("nilai:Q", title="Titik terpanas Grad-CAM di dalam kotak radiolog (%)", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(grid=False, tickCount=5)))
-    st.altair_chart((base.mark_bar(cornerRadiusEnd=4, height=26).encode(color=alt.Color("jenis:N", legend=None, scale=alt.Scale(domain=["model", "tebakan"], range=["#0F766E", "#B8C6C4"])))
-                     + base.mark_text(align="left", dx=6, fontWeight="bold", color="#17302D").encode(text=alt.Text("nilai:Q", format=".0f"))).properties(height=200), width="stretch")
+    st.altair_chart((base.mark_bar(cornerRadiusEnd=4, height=26).encode(color=alt.Color("jenis:N", legend=None, scale=alt.Scale(domain=["model", "tebakan"], range=["#1F4E79", "#BFC9CF"])))
+                     + base.mark_text(align="left", dx=6, fontWeight="bold", color="#1D2B36").encode(text=alt.Text("nilai:Q", format=".0f"))).properties(height=200), width="stretch")
 
 
 def page_about():
