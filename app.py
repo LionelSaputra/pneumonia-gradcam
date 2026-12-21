@@ -255,8 +255,8 @@ def page_performance():
     a, b, c, d = st.columns(4)
     a.metric("AUROC", desimal(run["auroc"], 3), help=f"Interval kepercayaan 95%: {desimal(ci[0], 3)}–{desimal(ci[1], 3)}")
     b.metric("AUPRC", desimal(run["auprc"], 3), help=f"Tebakan acak hanya {desimal(y.mean(), 3)}.")
-    c.metric("Heatmap tepat", persen(run["hit"]),
-             help=f"Titik terpanas Grad-CAM di dalam kotak radiolog, pada X-ray uji positif. Grad-CAM++ {persen(run['plus']['hit'])}, tebakan posisi rata-rata {persen(metrics['prior']['hit'])}.")
+    c.metric(f"{method} tepat", persen((run["plus"] if plus else run)["hit"]),
+             help=f"Titik terpanas ada di dalam kotak radiolog, pada X-ray uji positif. Grad-CAM {persen(run['hit'])}, Grad-CAM++ {persen(run['plus']['hit'])}, tebakan posisi rata-rata {persen(metrics['prior']['hit'])}.")
     d.metric("Parameter", f"{desimal(run['param_juta'], 1)} juta")
 
     st.subheader("Coba geser ambangnya")
@@ -286,15 +286,19 @@ def page_performance():
     st.subheader("Dibanding dua model lain")
     st.dataframe(pd.DataFrame([{
         "Model": label(k), "AUROC": desimal(v["auroc"], 3), "Recall": persen(v["at_recall"]["recall"], 1), "Precision": persen(v["at_recall"]["precision"], 1),
-        "Heatmap tepat": persen(v["hit"]), "IoU heatmap": desimal(v["iou"]), "Parameter": f"{desimal(v['param_juta'], 1)} juta"} for k, v in runs.items()]),
+        "Grad-CAM tepat": persen(v["hit"]), "Grad-CAM++ tepat": persen(v["plus"]["hit"]),
+        "IoU": f"{desimal(v['iou'])} / {desimal(v['plus']['iou'])}", "Parameter": f"{desimal(v['param_juta'], 1)} juta"} for k, v in runs.items()]),
         hide_index=True, width="stretch")
-    st.caption("Recall dan precision dihitung dengan ambang skrining tiap model. Kemampuan mengenali pneumonianya mirip, yang beda jauh adalah ketepatan heatmap-nya.")
-    hits = pd.DataFrame([dict(nama=label(k), nilai=100 * v["hit"], jenis="model") for k, v in sorted(runs.items(), key=lambda r: -r[1]["hit"])]
-                        + [dict(nama="Menebak posisi rata-rata", nilai=100 * metrics["prior"]["hit"], jenis="tebakan")])
-    base = alt.Chart(hits).encode(alt.Y("nama:N", title=None, sort=None, axis=alt.Axis(labelLimit=220)),
-                                  alt.X("nilai:Q", title="Titik terpanas Grad-CAM di dalam kotak radiolog (%)", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(grid=False, tickCount=5)))
-    st.altair_chart((base.mark_bar(cornerRadiusEnd=4, height=26).encode(color=alt.Color("jenis:N", legend=None, scale=alt.Scale(domain=["model", "tebakan"], range=["#1F4E79", "#BFC9CF"])))
-                     + base.mark_text(align="left", dx=6, fontWeight="bold", color="#1D2B36").encode(text=alt.Text("nilai:Q", format=".0f"))).properties(height=200), width="stretch")
+    st.caption("Recall dan precision dihitung dengan ambang skrining tiap model. IoU ditulis Grad-CAM / Grad-CAM++. "
+               "Kemampuan mengenali pneumonianya mirip, yang beda jauh adalah ketepatan heatmap-nya.")
+    guess = metrics["prior"]["hit"]
+    hits = pd.DataFrame([dict(nama=NAME[k], metode=n, nilai=100 * w["hit"]) for k, v in runs.items() for n, w in (("Grad-CAM", v), ("Grad-CAM++", v["plus"]))])
+    base = alt.Chart(hits).encode(alt.Y("nama:N", title=None, sort=None, axis=alt.Axis(labelLimit=220)), alt.YOffset("metode:N"),
+                                  alt.X("nilai:Q", title="Titik terpanas di dalam kotak radiolog (%)", scale=alt.Scale(domain=[0, 100]), axis=alt.Axis(grid=False, tickCount=5)))
+    rule = alt.Chart(pd.DataFrame(dict(x=[100 * guess]))).mark_rule(color="#1D2B36", strokeDash=[5, 4], strokeWidth=2).encode(x="x:Q")
+    st.altair_chart((base.mark_bar(cornerRadiusEnd=4).encode(color=alt.Color("metode:N", title=None, legend=alt.Legend(orient="top", columnPadding=24), scale=alt.Scale(domain=["Grad-CAM", "Grad-CAM++"], range=["#1F4E79", "#9DB4C6"])))
+                     + base.mark_text(align="left", dx=6, fontWeight="bold", color="#1D2B36").encode(text=alt.Text("nilai:Q", format=".0f")) + rule).properties(height=270), width="stretch")
+    st.caption(f"Garis putus-putus: hasil kalau cuma menebak posisi yang paling sering sakit ({persen(guess)}).")
 
 
 def page_about():

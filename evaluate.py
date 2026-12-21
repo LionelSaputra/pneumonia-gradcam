@@ -185,6 +185,10 @@ def main():
         tests[name] = dict(pointing=mcnemar(gc[:, 0], ref[:, 0]),
                            energi=float(wilcoxon(gc[:, 1], ref[:, 1]).pvalue), iou=float(wilcoxon(gc[:, 2], ref[:, 2]).pvalue))
 
+    # Grad-CAM lawan Grad-CAM++ pada tiap model
+    tests["gradcam_pp_model"] = {a: dict(pointing=mcnemar(keep[a][1][:, 0], keep[a][2][:, 0]), energi=float(wilcoxon(keep[a][1][:, 1], keep[a][2][:, 1]).pvalue),
+                                         iou=float(wilcoxon(keep[a][1][:, 2], keep[a][2][:, 2]).pvalue)) for a in ARCHS}
+
     # Setiap model dibandingkan dengan baseline model pada X-ray positif yang sama
     base_loc = keep[BASELINE][1]
     tests["vs_baseline"] = {a: dict(pointing=mcnemar(keep[a][1][:, 0], base_loc[:, 0]), iou=float(wilcoxon(keep[a][1][:, 2], base_loc[:, 2]).pvalue))

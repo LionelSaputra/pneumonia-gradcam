@@ -122,19 +122,19 @@ def curves(m, t):
 def localization(m):
     b = next(r for r in m["runs"] if r["arch"] == m["utama"])
     light = lambda c: "#" + "".join(f"{int(c[i:i + 2], 16) + (255 - int(c[i:i + 2], 16)) * 45 // 100:02x}" for i in (1, 3, 5))
-    rows = [(f"Grad-CAM, {LABEL[b['arch']]}", b, COLOR[b["arch"]]), (f"Grad-CAM++, {LABEL[b['arch']]}", b["plus"], light(COLOR[b["arch"]]))]
-    rows += [(f"Grad-CAM, {LABEL[r['arch']]}", r, COLOR[r["arch"]]) for r in m["runs"] if r is not b]
+    rows = [(f"{name}, {LABEL[r['arch']]}", v, c) for r in [b] + [r for r in m["runs"] if r is not b]
+            for name, v, c in (("Grad-CAM", r, COLOR[r["arch"]]), ("Grad-CAM++", r["plus"], light(COLOR[r["arch"]])))]
     rows += [("Posisi rata-rata", m["prior"], GRAY), ("Heatmap rata", m["rata"], "#e3e3e3")]
     n_cnn = len(rows) - 2
-    fig, axes = plt.subplots(1, 3, figsize=(7.2, 0.4 * len(rows) + 0.3), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(7.2, 0.33 * len(rows) + 0.3), sharey=True)
     for ax, key, title, top in zip(axes, ("hit", "energi", "iou"), ("Pointing game", "Energy ratio", "IoU"), (1, 0.6, 0.6)):
         v = [r[key] for _, r, _ in rows]
-        ax.barh([n for n, _, _ in rows], v, height=0.55, color=[c for _, _, c in rows])
+        ax.barh([n for n, _, _ in rows], v, height=0.62, color=[c for _, _, c in rows])
         for i, x in enumerate(v):
             dark = i >= n_cnn
             label = (f"{x:.0%}" if key == "hit" else f"{x:.2f}").replace(".", ",")
             ax.text(x + 0.012 * top if dark else x - 0.012 * top, i, label, va="center", ha="left" if dark else "right",
-                    fontweight="bold", fontsize=7.5, color=INK if dark else "white")
+                    fontweight="bold", fontsize=7.5, color=INK if dark or i % 2 else "white")
         ax.set_title(title, fontsize=9)
         ax.grid(axis="y", visible=False)
         ax.set_xlim(0, top)
